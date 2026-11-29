@@ -1,4 +1,5 @@
 return function(CTX, UI)
+    local cfg = CTX.Config
     local COL = UI.COL
     local TweenService = CTX.Services.TweenService
     local page = UI.MakePage("Loading")
