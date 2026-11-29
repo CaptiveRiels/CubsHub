@@ -7,20 +7,33 @@ if getgenv then getgenv().CubsLoader = true end
 -- SATU-SATUNYA tempat ganti URL repo saat rebrand nanti
 local RAW = "https://raw.githubusercontent.com/CaptiveRiels/CubsHub/main/"
 
-local function mod(path)
-    local ok, src = pcall(function() return game:HttpGet(RAW .. path, true) end)
-    if not ok or not src or #src < 2 then
+local function fetchMany(paths)
+    local results = {}
+    local remaining = #paths
+    for _, path in ipairs(paths) do
+        task.spawn(function()
+            local ok, src = pcall(function() return game:HttpGet(RAW .. path, true) end)
+            results[path] = { ok = ok, src = src }
+            remaining = remaining - 1
+        end)
+    end
+    while remaining > 0 do task.wait() end
+    return results
+end
+
+local function compileModule(path, fetched)
+    if not fetched.ok or not fetched.src or #fetched.src < 2 then
         error("[Cubs] Gagal fetch module: " .. path)
     end
-    local fn, err = loadstring(src, "=" .. path)
+    local fn, err = loadstring(fetched.src, "=" .. path)
     if not fn then error("[Cubs] Compile error " .. path .. ": " .. tostring(err)) end
     return fn
 end
 
 -- Module boleh return table langsung (config) ATAU factory function(CTX, UI).
 -- Helper ini menangani keduanya supaya tidak salah panggil.
-local function loadModule(path, ...)
-    local chunk = mod(path)
+local function loadModule(path, fetched, ...)
+    local chunk = compileModule(path, fetched)
     local result = chunk()
     if type(result) == "function" then
         return result(...)
@@ -39,16 +52,39 @@ local okMain, errMain = pcall(function()
         },
     }
 
-    CTX.Config = loadModule("src/core/config.lua")
-    local UI = loadModule("src/core/ui/kit.lua", CTX)
+    local shell = fetchMany({
+        "src/core/config.lua",
+        "src/core/ui/kit.lua",
+        "src/core/ui/page_loading.lua",
+    })
+    CTX.Config = loadModule("src/core/config.lua", shell["src/core/config.lua"])
+    local UI = loadModule("src/core/ui/kit.lua", shell["src/core/ui/kit.lua"], CTX)
     CTX.UI = UI
-    CTX.Key = loadModule("src/core/keysystem.lua", CTX)
-    CTX.Router = loadModule("src/core/router.lua", CTX)
-    CTX.FuncCheck = loadModule("src/core/functioncheck.lua", CTX)
+    local PageLoad = loadModule("src/core/ui/page_loading.lua", shell["src/core/ui/page_loading.lua"], CTX, UI)
+    UI.Show("Loading")
 
-    local PageKey = loadModule("src/core/ui/page_key.lua", CTX, UI)
-    local PageLoad = loadModule("src/core/ui/page_loading.lua", CTX, UI)
-    local PageGames = loadModule("src/core/ui/page_games.lua", CTX, UI)
+    local modules = fetchMany({
+        "src/core/keysystem.lua",
+        "src/core/router.lua",
+        "src/core/functioncheck.lua",
+        "src/core/ui/page_key.lua",
+        "src/core/ui/page_games.lua",
+        "src/games/index.lua",
+    })
+
+    local PageKey, PageGames
+    local okModules, errModules = pcall(function()
+        CTX.Key = loadModule("src/core/keysystem.lua", modules["src/core/keysystem.lua"], CTX)
+        CTX.Router = loadModule("src/core/router.lua", modules["src/core/router.lua"], CTX)
+        CTX.FuncCheck = loadModule("src/core/functioncheck.lua", modules["src/core/functioncheck.lua"], CTX)
+        PageKey = loadModule("src/core/ui/page_key.lua", modules["src/core/ui/page_key.lua"], CTX, UI)
+        PageGames = loadModule("src/core/ui/page_games.lua", modules["src/core/ui/page_games.lua"], CTX, UI)
+        compileModule("src/games/index.lua", modules["src/games/index.lua"])
+    end)
+    if not okModules then
+        PageLoad.SetStatus("Gagal memuat modul: " .. tostring(errModules), "bad")
+        return
+    end
 
     local function runScriptBody(body)
         local fn, err = loadstring(body, "=CubsScript")
@@ -57,13 +93,21 @@ local okMain, errMain = pcall(function()
             PageLoad.SetStatus("Compile error script: " .. tostring(err), "bad")
             return
         end
-        task.spawn(fn)
+        task.spawn(function()
+            local result = fn()
+            if type(result) == "table" and type(result.Load) == "function" then
+                result.Load()
+            end
+        end)
         task.delay(0.4, function() pcall(function() UI.Destroy() end) end)
     end
 
     local function askKey(scriptPath)
+        local validating = false
         UI.Show("Key")
         PageKey.SetOnSubmit(function(keyText)
+            if validating then return end
+            validating = true
             PageKey.SetStatus("Memvalidasi key...", "dim")
             task.spawn(function()
                 local ok, data = CTX.Key.validate(keyText, scriptPath)
@@ -73,13 +117,14 @@ local okMain, errMain = pcall(function()
                     task.wait(0.3)
                     runScriptBody(data.body)
                 else
+                    PageKey.SetBusy(false)
                     PageKey.SetStatus("✕ " .. tostring(data), "bad")
                 end
+                validating = false
             end)
         end)
     end
 
-    UI.Show("Loading")
     task.spawn(function()
         local criticalOk = CTX.FuncCheck.scan(PageLoad)
         if not criticalOk then
@@ -88,7 +133,7 @@ local okMain, errMain = pcall(function()
         end
 
         PageLoad.SetStatus("Mengecek game...", "dim")
-        local index = CTX.Router.loadIndex()
+        local index = CTX.Router.loadIndex(modules["src/games/index.lua"].src)
         if not index then
             PageLoad.SetStatus("Gagal memuat daftar game", "bad")
             return

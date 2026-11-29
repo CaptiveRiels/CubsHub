@@ -1,9 +1,13 @@
 return function(CTX)
     local api = {}
 
-    function api.loadIndex()
-        local ok, src = pcall(function() return game:HttpGet(CTX.Raw .. "src/games/index.lua", true) end)
-        if not ok or not src or #src < 2 then return nil end
+    function api.loadIndex(src)
+        if src == nil then
+            local ok
+            ok, src = pcall(function() return game:HttpGet(CTX.Raw .. "src/games/index.lua", true) end)
+            if not ok then return nil end
+        end
+        if not src or #src < 2 then return nil end
         local fn, err = loadstring(src, "=index")
         if not fn then return nil end
         local ok2, index = pcall(fn)

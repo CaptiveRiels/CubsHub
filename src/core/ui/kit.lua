@@ -13,6 +13,18 @@ return function(CTX)
         Accent = Color3.fromRGB(255, 122, 26),
     }
 
+    local UserInputService = game:GetService("UserInputService")
+    local camera = workspace.CurrentCamera
+    local connections = {}
+    local pageChanges = {}
+    local destroyed = false
+
+    local function connect(signal, callback)
+        local connection = signal:Connect(callback)
+        connections[#connections + 1] = connection
+        return connection
+    end
+
     local Gui = Instance.new("ScreenGui")
     Gui.Name = "CubsLoader"
     Gui.ResetOnSpawn = false
@@ -30,6 +42,43 @@ return function(CTX)
     Main.Parent = Gui
     Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 10)
     Instance.new("UIStroke", Main).Color = COL.Stroke
+
+    local Scale = Instance.new("UIScale")
+    Scale.Scale = 1
+    Scale.Parent = Main
+
+    local function clampWindow()
+        local viewport = camera.ViewportSize
+        local width = 640 * Scale.Scale
+        local height = 400 * Scale.Scale
+        local minX, maxX = width / 2, viewport.X - width / 2
+        local minY, maxY = height / 2, viewport.Y - height / 2
+        local position = Main.Position
+        local centerX = viewport.X * position.X.Scale + position.X.Offset
+        local centerY = viewport.Y * position.Y.Scale + position.Y.Offset
+
+        if maxX < minX then
+            centerX = viewport.X / 2
+        else
+            centerX = math.clamp(centerX, minX, maxX)
+        end
+        if maxY < minY then
+            centerY = viewport.Y / 2
+        else
+            centerY = math.clamp(centerY, minY, maxY)
+        end
+
+        Main.Position = UDim2.new(
+            position.X.Scale, centerX - viewport.X * position.X.Scale,
+            position.Y.Scale, centerY - viewport.Y * position.Y.Scale
+        )
+    end
+
+    local function applyViewport()
+        local viewport = camera.ViewportSize
+        Scale.Scale = math.max(0.35, math.min(1, (viewport.X - 24) / 640, (viewport.Y - 24) / 400))
+        clampWindow()
+    end
 
     local TitleBar = Instance.new("Frame")
     TitleBar.Size = UDim2.new(1, 0, 0, 46)
@@ -82,6 +131,32 @@ return function(CTX)
     Body.BackgroundTransparency = 1
     Body.Parent = Main
 
+    local dragging, dragStart, windowStart
+    connect(TitleBar.InputBegan, function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = input
+            dragStart = input.Position
+            windowStart = Main.Position
+        end
+    end)
+    connect(UserInputService.InputChanged, function(input)
+        if not dragging then return end
+        if input ~= dragging and input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then
+            return
+        end
+        local delta = input.Position - dragStart
+        Main.Position = UDim2.new(
+            windowStart.X.Scale, windowStart.X.Offset + delta.X,
+            windowStart.Y.Scale, windowStart.Y.Offset + delta.Y
+        )
+        clampWindow()
+    end)
+    connect(UserInputService.InputEnded, function(input)
+        if input == dragging then dragging = nil end
+    end)
+    connect(camera:GetPropertyChangedSignal("ViewportSize"), applyViewport)
+    applyViewport()
+
     local UI = { COL = COL, Gui = Gui, Main = Main, Body = Body, Pages = {} }
 
     function UI.New(cls, props, parent)
@@ -102,8 +177,19 @@ return function(CTX)
         return p
     end
 
+    function UI.OnPageChange(name, callback)
+        pageChanges[name] = pageChanges[name] or {}
+        table.insert(pageChanges[name], callback)
+    end
+
     function UI.Show(name)
-        for n, p in pairs(UI.Pages) do p.Visible = (n == name) end
+        for n, p in pairs(UI.Pages) do
+            local visible = n == name
+            if p.Visible ~= visible then
+                p.Visible = visible
+                for _, callback in ipairs(pageChanges[n] or {}) do callback(visible) end
+            end
+        end
     end
 
     function UI.Button(parent, text, size, pos, primary)
@@ -150,11 +236,15 @@ return function(CTX)
         return t
     end
 
-    function UI.Destroy()
+    function UI.Destroy(userClose)
+        if destroyed then return end
+        destroyed = true
+        for _, connection in ipairs(connections) do connection:Disconnect() end
         pcall(function() Gui:Destroy() end)
+        if userClose and getgenv then getgenv().CubsLoader = nil end
     end
 
-    close.Activated:Connect(function() UI.Destroy() end)
+    connect(close.Activated, function() UI.Destroy(true) end)
 
     return UI
 end

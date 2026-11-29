@@ -20,7 +20,14 @@ return function(CTX, UI)
             NumberSequenceKeypoint.new(1, 1),
         }),
     }, stroke)
-    TweenService:Create(spinner, TweenInfo.new(0.9, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1), { Rotation = 360 }):Play()
+    local spinnerTween = TweenService:Create(spinner, TweenInfo.new(0.9, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1), { Rotation = 360 })
+    UI.OnPageChange("Loading", function(visible)
+        if visible then
+            spinnerTween:Play()
+        else
+            spinnerTween:Cancel()
+        end
+    end)
 
     UI.Label(page, cfg.HubName .. " loader", UDim2.new(0.6, 0, 0, 22), UDim2.new(0.02, 0, 0.46, 0), { Font = Enum.Font.GothamBold, TextSize = 15 })
     local status = UI.Label(page, "Checking executor functions", UDim2.new(0.6, 0, 0, 18), UDim2.new(0.02, 0, 0.56, 0), { Color = COL.Dim, TextSize = 12 })

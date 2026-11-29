@@ -37,7 +37,6 @@ return function(CTX)
             page.SetRow(rows[entry.name], exists, entry.critical)
             if exists then passed = passed + 1 elseif entry.critical then criticalOk = false end
             page.SetProgress(passed, #list)
-            task.wait(0.04)
         end
         return criticalOk
     end

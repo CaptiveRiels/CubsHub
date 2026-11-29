@@ -4,6 +4,7 @@ return function(CTX, UI)
     local Http = CTX.Services.Http
     local page = UI.MakePage("Key")
     local onSubmit = nil
+    local busy = false
 
     UI.Label(page, "🔑 Access Key", UDim2.new(0.5, 0, 0, 22), UDim2.new(0, 24, 0, 14), { Left = true, Font = Enum.Font.GothamBold, TextSize = 15 })
 
@@ -86,8 +87,16 @@ return function(CTX, UI)
         if ok and clip then keyBox.Text = clip end
     end)
 
+    local function setBusy(value)
+        busy = value
+        checkBtn.Active = not busy
+        checkBtn.Text = busy and "Checking..." or "⚡ Check Key"
+    end
+
     checkBtn.Activated:Connect(function()
-        if onSubmit then onSubmit(keyBox.Text) end
+        if busy or not onSubmit then return end
+        setBusy(true)
+        onSubmit(keyBox.Text)
     end)
 
     local api = {}
@@ -96,5 +105,6 @@ return function(CTX, UI)
         status.TextColor3 = (kind == "ok") and COL.Ok or (kind == "bad") and COL.Bad or COL.Dim
     end
     function api.SetOnSubmit(fn) onSubmit = fn end
+    function api.SetBusy(value) setBusy(value) end
     return api
 end
