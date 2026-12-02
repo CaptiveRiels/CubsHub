@@ -54,10 +54,13 @@ local okMain, errMain = pcall(function()
 
     local shell = fetchMany({
         "src/core/config.lua",
+        "src/core/liquidglass.lua",
         "src/core/ui/kit.lua",
         "src/core/ui/page_loading.lua",
     })
     CTX.Config = loadModule("src/core/config.lua", shell["src/core/config.lua"])
+    local okLG, LG = pcall(loadModule, "src/core/liquidglass.lua", shell["src/core/liquidglass.lua"])
+    if okLG and type(LG) == "table" and type(LG.activate) == "function" then pcall(LG.activate) end
     local UI = loadModule("src/core/ui/kit.lua", shell["src/core/ui/kit.lua"], CTX)
     CTX.UI = UI
     local PageLoad = loadModule("src/core/ui/page_loading.lua", shell["src/core/ui/page_loading.lua"], CTX, UI)
