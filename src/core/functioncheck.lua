@@ -1,3 +1,5 @@
+-- Mavoryn · core/functioncheck.lua
+-- Memeriksa fungsi executor. Mengembalikan ringkasan, tidak menggambar UI.
 return function(CTX)
     local cfg = CTX.Config
 
@@ -23,22 +25,32 @@ return function(CTX)
     }
 
     local api = {}
-    function api.scan(page)
+
+    function api.scan()
         local list = {}
-        for _, n in ipairs(cfg.CriticalFunctions) do list[#list + 1] = { name = n, critical = true } end
-        for _, n in ipairs(cfg.OptionalFunctions) do list[#list + 1] = { name = n, critical = false } end
-
-        local rows = {}
-        for _, entry in ipairs(list) do rows[entry.name] = page.AddRow(entry.name) end
-
-        local passed, criticalOk = 0, true
-        for i, entry in ipairs(list) do
-            local exists = type(REFS[entry.name]) == "function"
-            page.SetRow(rows[entry.name], exists, entry.critical)
-            if exists then passed = passed + 1 elseif entry.critical then criticalOk = false end
-            page.SetProgress(passed, #list)
+        for _, name in ipairs(cfg.CriticalFunctions) do
+            list[#list + 1] = { name = name, critical = true }
         end
-        return criticalOk
+        for _, name in ipairs(cfg.OptionalFunctions) do
+            list[#list + 1] = { name = name, critical = false }
+        end
+
+        local passed, missingCritical = 0, {}
+        for _, entry in ipairs(list) do
+            if type(REFS[entry.name]) == "function" then
+                passed = passed + 1
+            elseif entry.critical then
+                missingCritical[#missingCritical + 1] = entry.name
+            end
+        end
+
+        return {
+            passed = passed,
+            total = #list,
+            criticalOk = #missingCritical == 0,
+            missingCritical = missingCritical,
+        }
     end
+
     return api
 end

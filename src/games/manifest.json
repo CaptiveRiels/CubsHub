@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "games": [
+    {
+      "id": "sellfries",
+      "name": "Sell Fries [Anomaly]",
+      "universeId": 10767380385,
+      "teleportId": 94891079210424,
+      "routes": {
+        "94891079210424": "lobby",
+        "139542527731344": "main"
+      },
+      "scripts": {
+        "lobby": "sellfries/lobby.lua",
+        "main": "sellfries/main.lua"
+      },
+      "tier": "key",
+      "freeUntil": null
+    }
+  ]
+}

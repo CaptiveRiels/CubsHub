@@ -1,22 +1,30 @@
+-- Mavoryn · core/keysystem.lua
 return function(CTX)
     local cfg = CTX.Config
     local Http = CTX.Services.Http
     local Players = CTX.Services.Players
     local api = {}
 
+    local function httpRequest()
+        return (syn and syn.request) or http_request or request or (http and http.request)
+    end
+
     local function req(path, body)
         local ok, res = pcall(function()
-            return request({
+            return httpRequest()({
                 Url = cfg.WorkerUrl .. path,
                 Method = "POST",
-                Headers = { ["Content-Type"] = "application/json" },
+                Headers = {
+                    ["Content-Type"] = "application/json",
+                    ["User-Agent"] = "Mavoryn",
+                },
                 Body = Http:JSONEncode(body or {}),
             })
         end)
-        if not ok or not res then return nil, "network" end
-        local ok2, data = pcall(function() return Http:JSONDecode(res.Body) end)
-        if not ok2 then return nil, "bad_response" end
-        return data, nil, res.StatusCode
+        if not ok or type(res) ~= "table" then return nil, "network" end
+        local ok2, data = pcall(function() return Http:JSONDecode(res.Body or res.body or "") end)
+        if not ok2 or type(data) ~= "table" then return nil, "bad_response" end
+        return data, nil, tonumber(res.StatusCode or res.Status) or 0
     end
 
     function api.getHWID()
@@ -59,11 +67,21 @@ return function(CTX)
         end)
     end
 
-    function api.validate(key, scriptPath)
-        local data, err, status = req("/validate", { key = key, hwid = api.getHWID(), script = scriptPath })
+    -- key boleh nil: server yang memutuskan apakah script itu sedang free.
+    function api.request(scriptPath, key)
+        local body = { hwid = api.getHWID(), script = scriptPath }
+        if key and key ~= "" then body.key = key end
+        local data, err, status = req("/validate", body)
         if not data then return false, err end
         if data.ok then return true, data end
         return false, data.reason or ("http_" .. tostring(status))
+    end
+
+    function api.prepareLink(provider)
+        local data, err, status = req("/prepare", { hwid = api.getHWID(), provider = provider or "workink" })
+        if not data then return false, err end
+        if data.ok and data.url then return true, data.url end
+        return false, data.reason or ("http_" .. tostring(status)), data.detail
     end
 
     return api
